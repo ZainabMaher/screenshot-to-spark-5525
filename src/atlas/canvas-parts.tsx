@@ -1,6 +1,6 @@
 import { memo } from "react";
 import {
-  BaseEdge, EdgeLabelRenderer, Handle, Position, getBezierPath,
+  BaseEdge, EdgeLabelRenderer, useReactFlow, Handle, Position, getBezierPath,
   type EdgeProps, type NodeProps,
 } from "@xyflow/react";
 import {
@@ -47,7 +47,8 @@ export const ConceptNodeView = memo(function ConceptNodeView({ data, selected }:
 });
 
 export function RelationEdgeView(props: EdgeProps<RelationEdge>) {
-  const { sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, selected, markerEnd } = props;
+  const { setEdges, setNodes } = useReactFlow();
+  const { id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, selected, markerEnd } = props;
   const [path, lx, ly] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
   const color = data?.color ?? "#64748b";
   return (
@@ -56,7 +57,11 @@ export function RelationEdgeView(props: EdgeProps<RelationEdge>) {
       <EdgeLabelRenderer>
         <div
           className={`nodrag nopan pointer-events-auto absolute rounded-full border bg-card px-2.5 py-0.5 text-xs font-medium shadow-soft ${selected ? "ring-2 ring-highlight" : ""}`}
-          style={{ transform: `translate(-50%, -50%) translate(${lx}px, ${ly}px)`, color, borderColor: color }}
+          onClick={() => {
+            setNodes((ns) => ns.map((n) => (n.selected ? { ...n, selected: false } : n)));
+            setEdges((es) => es.map((e) => ({ ...e, selected: e.id === id })));
+          }}
+          style={{ cursor: "pointer", transform: `translate(-50%, -50%) translate(${lx}px, ${ly}px)`, color, borderColor: color }}
         >
           {data?.label || "—"}
         </div>
