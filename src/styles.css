@@ -51,6 +51,14 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-canvas: var(--canvas);
+  --color-canvas-dot: var(--canvas-dot);
+  --color-edge: var(--edge);
+  --color-highlight: var(--highlight);
+  --shadow-soft: var(--shadow-soft);
+  --shadow-lift: var(--shadow-lift);
+  --font-sans: "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-display: "Reem Kufi", "IBM Plex Sans Arabic", sans-serif;
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -62,26 +70,32 @@
 }
 
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.129 0.042 264.695);
+  --radius: 0.6rem;
+  --background: oklch(0.985 0.003 250);
+  --foreground: oklch(0.24 0.04 260);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.129 0.042 264.695);
+  --card-foreground: oklch(0.24 0.04 260);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.129 0.042 264.695);
-  --primary: oklch(0.208 0.042 265.755);
-  --primary-foreground: oklch(0.984 0.003 247.858);
-  --secondary: oklch(0.968 0.007 247.896);
-  --secondary-foreground: oklch(0.208 0.042 265.755);
-  --muted: oklch(0.968 0.007 247.896);
-  --muted-foreground: oklch(0.554 0.046 257.417);
-  --accent: oklch(0.968 0.007 247.896);
-  --accent-foreground: oklch(0.208 0.042 265.755);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(0.929 0.013 255.508);
-  --input: oklch(0.929 0.013 255.508);
-  --ring: oklch(0.704 0.04 256.788);
+  --popover-foreground: oklch(0.24 0.04 260);
+  --primary: oklch(0.32 0.08 262);
+  --primary-foreground: oklch(0.98 0.005 250);
+  --secondary: oklch(0.955 0.008 250);
+  --secondary-foreground: oklch(0.3 0.06 262);
+  --muted: oklch(0.96 0.006 250);
+  --muted-foreground: oklch(0.52 0.03 258);
+  --accent: oklch(0.94 0.03 252);
+  --accent-foreground: oklch(0.32 0.1 260);
+  --destructive: oklch(0.58 0.2 27);
+  --destructive-foreground: oklch(0.98 0 0);
+  --border: oklch(0.91 0.01 255);
+  --input: oklch(0.89 0.012 255);
+  --ring: oklch(0.55 0.15 258);
+  --canvas: oklch(0.975 0.004 250);
+  --canvas-dot: oklch(0.84 0.012 255);
+  --edge: oklch(0.55 0.05 258);
+  --highlight: oklch(0.58 0.17 255);
+  --shadow-soft: 0 1px 2px oklch(0.3 0.05 260 / 6%), 0 4px 14px oklch(0.3 0.05 260 / 7%);
+  --shadow-lift: 0 2px 4px oklch(0.3 0.05 260 / 8%), 0 12px 32px oklch(0.3 0.05 260 / 12%);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -142,3 +156,12 @@
     color: var(--color-foreground);
   }
 }
+
+html, body { font-family: var(--font-sans); }
+.react-flow { --xy-background-color: var(--canvas); font-family: var(--font-sans); }
+.react-flow__controls { box-shadow: var(--shadow-soft); border-radius: var(--radius); overflow: hidden; }
+.react-flow__controls-button { background: var(--card); border-color: var(--border); color: var(--foreground); }
+.react-flow__controls-button:hover { background: var(--muted); }
+.react-flow__handle { width: 9px; height: 9px; background: var(--card); border: 1.5px solid var(--edge); opacity: 0; transition: opacity .15s; }
+.react-flow__node:hover .react-flow__handle, .react-flow__node.selected .react-flow__handle, .react-flow.connecting .react-flow__handle { opacity: 1; }
+.react-flow__attribution { display: none; }
