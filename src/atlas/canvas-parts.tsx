@@ -53,7 +53,7 @@ export function RelationEdgeView(props: EdgeProps<RelationEdge>) {
   const color = data?.color ?? "#64748b";
   return (
     <>
-      <BaseEdge path={path} markerEnd={markerEnd} style={{ stroke: color, strokeWidth: selected ? 2.5 : 1.6 }} interactionWidth={22} />
+      <BaseEdge path={path} markerEnd={markerEnd ?? ""} style={{ stroke: color, strokeWidth: selected ? 2.5 : 1.6 }} interactionWidth={22} />
       <EdgeLabelRenderer>
         <div
           className={`nodrag nopan pointer-events-auto absolute rounded-full border bg-card px-2.5 py-0.5 text-xs font-medium shadow-soft ${selected ? "ring-2 ring-highlight" : ""}`}

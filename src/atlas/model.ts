@@ -60,7 +60,7 @@ export const typeLabel = (d: ConceptData) =>
 
 const str = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
 const num = (v: unknown, fb = 0) => (typeof v === "number" && isFinite(v) ? v : fb);
-const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === "object";
+const isObj = (v: unknown): v is any => !!v && typeof v === "object";
 
 export function makeNode(partial: Partial<ConceptData>, position: { x: number; y: number }, id = uid()): ConceptNode {
   const now = Date.now();
@@ -69,13 +69,13 @@ export function makeNode(partial: Partial<ConceptData>, position: { x: number; y
     type: "concept",
     position,
     data: {
-      title: "", description: "", type: "idea", customType: "", color: NODE_COLORS[0], url: "",
+      title: "", description: "", type: "idea", customType: "", color: NODE_COLORS[0]!, url: "",
       createdAt: now, updatedAt: now, ...partial,
     },
   };
 }
 
-export function makeEdge(source: string, target: string, label = DEFAULT_RELATION, color = EDGE_COLORS[0], extra: Partial<RelationEdge> = {}): RelationEdge {
+export function makeEdge(source: string, target: string, label = DEFAULT_RELATION, color = EDGE_COLORS[0]!, extra: Partial<RelationEdge> = {}): RelationEdge {
   return {
     id: uid(),
     type: "relation",
@@ -90,7 +90,7 @@ export function makeEdge(source: string, target: string, label = DEFAULT_RELATIO
 }
 
 export function withMarker(e: RelationEdge): RelationEdge {
-  const color = e.data?.color ?? EDGE_COLORS[0];
+  const color = e.data?.color ?? EDGE_COLORS[0]!;
   return { ...e, markerEnd: { type: MarkerType.ArrowClosed, color, width: 18, height: 18 } };
 }
 
@@ -105,7 +105,7 @@ function sanitizeNode(raw: unknown): ConceptNode | null {
       description: str(d.description).slice(0, 5000),
       type: t,
       customType: str(d.customType).slice(0, 60),
-      color: /^#[0-9a-f]{6}$/i.test(str(d.color)) ? d.color : NODE_COLORS[0],
+      color: /^#[0-9a-f]{6}$/i.test(str(d.color)) ? d.color : NODE_COLORS[0]!,
       url: str(d.url).slice(0, 2000),
       createdAt: num(d.createdAt, Date.now()),
       updatedAt: num(d.updatedAt, Date.now()),
@@ -119,7 +119,7 @@ function sanitizeEdge(raw: unknown, ids: Set<string>): RelationEdge | null {
   if (!isObj(raw) || typeof raw.id !== "string") return null;
   if (!ids.has(raw.source) || !ids.has(raw.target) || raw.source === raw.target) return null;
   const d = isObj(raw.data) ? raw.data : {};
-  const color = /^#[0-9a-f]{6}$/i.test(str(d.color)) ? d.color : EDGE_COLORS[0];
+  const color = /^#[0-9a-f]{6}$/i.test(str(d.color)) ? d.color : EDGE_COLORS[0]!;
   return makeEdge(raw.source, raw.target, str(d.label ?? raw.label, DEFAULT_RELATION).slice(0, 80), color, {
     id: raw.id,
     sourceHandle: typeof raw.sourceHandle === "string" ? raw.sourceHandle : null,
@@ -189,7 +189,7 @@ export function loadStore(): AtlasStore {
       const parsed = JSON.parse(raw);
       const maps = (Array.isArray(parsed?.maps) ? parsed.maps : []).map(sanitizeMap).filter(Boolean) as AtlasMap[];
       if (maps.length) {
-        const currentId = maps.some((m) => m.id === parsed.currentId) ? parsed.currentId : maps[0].id;
+        const currentId = maps.some((m) => m.id === parsed.currentId) ? parsed.currentId : maps[0]!.id;
         return { version: 1, currentId, maps };
       }
     }

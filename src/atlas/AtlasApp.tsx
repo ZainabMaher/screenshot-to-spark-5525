@@ -58,7 +58,7 @@ function Workspace({ initial }: { initial: AtlasStore }) {
   const rf = useReactFlow<ConceptNode, RelationEdge>();
   const [maps, setMaps] = useState<AtlasMap[]>(initial.maps);
   const [currentId, setCurrentId] = useState(initial.currentId);
-  const current = maps.find((m) => m.id === currentId) ?? maps[0];
+  const current = maps.find((m) => m.id === currentId) ?? maps[0]!;
   const [nodes, setNodes, onNodesChange] = useNodesState<ConceptNode>(current.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState<RelationEdge>(current.edges);
   const [status, setStatus] = useState<SaveStatus>("saved");
@@ -534,7 +534,7 @@ function TypeSelect({ value, onChange }: { value: ConceptType; onChange: (t: Con
 }
 
 function AddNodeDialog({ open, onOpenChange, onCreate }: { open: boolean; onOpenChange: (o: boolean) => void; onCreate: (d: Partial<ConceptData>) => void }) {
-  const empty = { title: "", description: "", type: "idea" as ConceptType, customType: "", color: NODE_COLORS[0], url: "" };
+  const empty = { title: "", description: "", type: "idea" as ConceptType, customType: "", color: NODE_COLORS[0]!, url: "" };
   const [f, setF] = useState(empty);
   useEffect(() => { if (open) setF(empty); }, [open]);
   const submit = (e: React.FormEvent) => {
