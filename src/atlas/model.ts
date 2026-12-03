@@ -1,4 +1,5 @@
 import { MarkerType, type Edge, type Node } from "@xyflow/react";
+import { arrangeMap } from "./layout";
 
 export const NODE_TYPES = [
   { value: "idea", label: "فكرة" },
@@ -35,7 +36,7 @@ export type ConceptData = {
   createdAt: number;
   updatedAt: number;
 };
-export type RelationData = { label: string; color: string };
+export type RelationData = { label: string; color: string; route?: { points: { x: number; y: number }[]; label: { x: number; y: number }; source: { x: number; y: number }; target: { x: number; y: number } } };
 export type ConceptNode = Node<ConceptData, "concept">;
 export type RelationEdge = Edge<RelationData, "relation">;
 
@@ -179,7 +180,7 @@ export function demoMap(): AtlasMap {
     makeEdge(values.id, society.id, "مستوحى من"),
     makeEdge(q.id, freedom.id, "يتساءل عن", "#b45309"),
   ];
-  return m;
+  return { ...m, ...arrangeMap(m.nodes, m.edges) };
 }
 
 export function loadStore(): AtlasStore {

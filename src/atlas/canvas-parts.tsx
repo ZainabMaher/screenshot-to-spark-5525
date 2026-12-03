@@ -47,9 +47,25 @@ export const ConceptNodeView = memo(function ConceptNodeView({ data, selected }:
 });
 
 export function RelationEdgeView(props: EdgeProps<RelationEdge>) {
-  const { setEdges, setNodes } = useReactFlow();
+  const { setEdges, setNodes, getNode } = useReactFlow();
   const { id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, selected, markerEnd } = props;
-  const [path, lx, ly] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
+  let [path, lx, ly] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
+  const route = data?.route;
+  const source = getNode(props.source);
+  const target = getNode(props.target);
+  if (route && source?.position.x === route.source.x && source.position.y === route.source.y && target?.position.x === route.target.x && target.position.y === route.target.y) {
+    const points = [{ x: sourceX, y: sourceY }, ...route.points, { x: targetX, y: targetY }];
+    path = `M ${sourceX},${sourceY}`;
+    for (let i = 1; i < points.length - 1; i++) {
+      const p = points[i];
+      const next = points[i + 1];
+      if (!p || !next) continue;
+      path += ` Q ${p.x},${p.y} ${(p.x + next.x) / 2},${(p.y + next.y) / 2}`;
+    }
+    path += ` L ${targetX},${targetY}`;
+    lx = route.label.x;
+    ly = route.label.y;
+  }
   const color = data?.color ?? "#64748b";
   return (
     <>

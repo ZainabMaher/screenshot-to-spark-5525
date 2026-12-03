@@ -162,6 +162,8 @@ html, body { font-family: var(--font-sans); }
 .react-flow__controls { box-shadow: var(--shadow-soft); border-radius: var(--radius); overflow: hidden; }
 .react-flow__controls-button { background: var(--card); border-color: var(--border); color: var(--foreground); }
 .react-flow__controls-button:hover { background: var(--muted); }
-.react-flow__handle { width: 9px; height: 9px; background: var(--card); border: 1.5px solid var(--edge); opacity: 0; transition: opacity .15s; }
+.react-flow__handle { width: 9px; height: 9px; background: var(--card); border: 1.5px solid var(--edge); opacity: 0.45; transition: opacity .15s; }
+.react-flow .react-flow__edgelabel-renderer { z-index: 1001; overflow: visible; }
+.react-flow__edgelabel-renderer > div { white-space: nowrap; }
 .react-flow__node:hover .react-flow__handle, .react-flow__node.selected .react-flow__handle, .react-flow.connecting .react-flow__handle { opacity: 1; }
 .react-flow__attribution { display: none; }

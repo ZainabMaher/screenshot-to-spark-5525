@@ -8,3 +8,6 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+- Keep graph layout in `src/atlas/layout.ts` using Dagre with top-down ranks; route waypoints are used only while endpoint positions still match, so dragging remains usable.
+- Keep browser preference keys and shortcut interpretation in `src/atlas/preferences.ts`; storage failures must not prevent the canvas from opening.
