@@ -178,7 +178,15 @@ function Workspace({ initial }: { initial: AtlasStore }) {
     const el = document.querySelector(".react-flow");
     const r = el?.getBoundingClientRect();
     const p = rf.screenToFlowPosition({ x: r ? r.left + r.width / 2 : 400, y: r ? r.top + r.height / 2 : 300 });
-    return { x: p.x - 120 + (Math.random() * 60 - 30), y: p.y - 40 + (Math.random() * 60 - 30) };
+    const pos = { x: p.x - 120, y: p.y - 40 };
+    // step down/right until the spot is clear of existing cards (w≈240, h≈110)
+    for (let i = 0; i < 40; i++) {
+      const hit = rf.getNodes().some((n) => Math.abs(n.position.x - pos.x) < 260 && Math.abs(n.position.y - pos.y) < 130);
+      if (!hit) break;
+      pos.y += 140;
+      if (i % 4 === 3) { pos.x -= 280; pos.y -= 560; }
+    }
+    return pos;
   };
   const addNode = (d: Partial<ConceptData>) => {
     record();
@@ -241,8 +249,10 @@ function Workspace({ initial }: { initial: AtlasStore }) {
   );
 
   const onSelectionChange = useCallback(({ nodes: ns, edges: es }: OnSelectionChangeParams) => {
-    if (ns.length === 1 && es.length === 0) setSelection({ node: ns[0].id });
-    else if (es.length === 1 && ns.length === 0) setSelection({ edge: es[0].id });
+    const n0 = ns[0];
+    const e0 = es[0];
+    if (ns.length === 1 && es.length === 0 && n0) setSelection({ node: n0.id });
+    else if (es.length === 1 && ns.length === 0 && e0) setSelection({ edge: e0.id });
     else setSelection({});
     editSession.current = null;
   }, []);
@@ -291,9 +301,15 @@ function Workspace({ initial }: { initial: AtlasStore }) {
     }
   };
   const exportImage = async () => {
-    if (!nodes.length) return toast.error("الخريطة فارغة");
+    if (!nodes.length) {
+      toast.error("الخريطة فارغة");
+      return;
+    }
     const vp = document.querySelector<HTMLElement>(".react-flow__viewport");
-    if (!vp) return;
+    if (!vp) {
+      toast.error("تعذّر تصدير الصورة");
+      return;
+    }
     const bounds = getNodesBounds(nodes);
     const w = Math.min(4000, Math.max(800, bounds.width + 300));
     const h = Math.min(4000, Math.max(600, bounds.height + 300));
