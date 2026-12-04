@@ -12,4 +12,12 @@ export function keyboardAction(event: Pick<KeyboardEvent, "key" | "ctrlKey" | "m
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") return "search";
   if (!editing && !event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === "n") return "add";
   return undefined;
+}export function readHintSeen(): boolean {
+  try { return localStorage.getItem(HINT_KEY) === "seen"; } catch { return false; }
+}
+export function saveHintSeen() {
+  try { localStorage.setItem(HINT_KEY, "seen"); } catch { /* Hint simply reappears next visit. */ }
+}
+export function hasSavedStore(): boolean {
+  try { return localStorage.getItem("concept-atlas:v1") !== null; } catch { return false; }
 }

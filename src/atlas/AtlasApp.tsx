@@ -9,7 +9,7 @@ import { toPng } from "html-to-image";
 import { toast } from "sonner";
 import {
   Plus, Search, Undo2, Redo2, Download, Upload, Image as ImageIcon, Map as MapIcon, ChevronDown,
-  Trash2, Copy, X, Check, Loader2, AlertCircle, FilePlus2, Sparkles, Maximize, Network,
+  Trash2, Copy, X, Check, Loader2, AlertCircle, FilePlus2, Sparkles, Maximize, Network, Moon, Sun, Wand2, Keyboard,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,9 +33,11 @@ import {
   type AtlasMap, type AtlasStore, type ConceptData, type ConceptNode, type ConceptType, type RelationEdge, type RelationData,
 } from "./model";
 import { edgeTypes, nodeTypes, TYPE_ICONS } from "./canvas-parts";
+import { arrangeMap, duplicatePosition } from "./layout";
+import { keyboardAction, readTheme, saveTheme, readHintSeen, saveHintSeen, hasSavedStore } from "./preferences";
 
 type Snapshot = { nodes: ConceptNode[]; edges: RelationEdge[] };
-type SaveStatus = "saved" | "saving" | "error";
+type SaveStatus = "idle" | "saved" | "saving" | "error";
 
 export default function AtlasApp() {
   const [store, setStore] = useState<AtlasStore | null>(null);
@@ -61,7 +63,11 @@ function Workspace({ initial }: { initial: AtlasStore }) {
   const current = maps.find((m) => m.id === currentId) ?? maps[0]!;
   const [nodes, setNodes, onNodesChange] = useNodesState<ConceptNode>(current.nodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState<RelationEdge>(current.edges);
-  const [status, setStatus] = useState<SaveStatus>("saved");
+  const [status, setStatus] = useState<SaveStatus>(() => (hasSavedStore() ? "saved" : "idle"));
+  const [dark, setDark] = useState(readTheme);
+  useEffect(() => saveTheme(dark), [dark]);
+  const [hintOpen, setHintOpen] = useState(() => !readHintSeen());
+  const dismissHint = () => { saveHintSeen(); setHintOpen(false); };
   const [selection, setSelection] = useState<{ node?: string; edge?: string }>({});
   const [addOpen, setAddOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -220,7 +226,7 @@ function Workspace({ initial }: { initial: AtlasStore }) {
     const src = nodes.find((n) => n.id === id);
     if (!src) return;
     record();
-    const n = { ...makeNode({ ...src.data, title: `${src.data.title} (نسخة)`, createdAt: Date.now() }, { x: src.position.x + 40, y: src.position.y + 60 }), selected: true };
+    const n = { ...makeNode({ ...src.data, title: `${src.data.title} (نسخة)`, createdAt: Date.now() }, duplicatePosition(src, nodes)), selected: true };
     setNodes((ns) => [...ns.map((x) => ({ ...x, selected: false })), n]);
     setSelection({ node: n.id });
   };
@@ -324,11 +330,29 @@ function Workspace({ initial }: { initial: AtlasStore }) {
     }
   };
 
+  const autoArrange = () => {
+    if (!nodes.length) return;
+    record();
+    const r = arrangeMap(nodes, edges);
+    setNodes(r.nodes);
+    setEdges(r.edges);
+    setTimeout(() => rf.fitView({ padding: 0.25, duration: 300 }), 50);
+  };
+
   // keyboard shortcuts
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
-      if (el.closest("input, textarea, [contenteditable=true]")) return;
+      const editing = !!el.closest?.("input, textarea, select, [contenteditable=true]");
+      const action = keyboardAction(e, editing);
+      if (action === "close") {
+        setSearchOpen(false);
+        closePanelRef.current();
+        return;
+      }
+      if (action === "search") { e.preventDefault(); setSearchOpen(true); return; }
+      if (editing || document.querySelector("[role=dialog]")) return;
+      if (action === "add") { e.preventDefault(); setAddOpen(true); return; }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         e.shiftKey ? redo() : undo();
@@ -349,6 +373,8 @@ function Workspace({ initial }: { initial: AtlasStore }) {
     setEdges((es) => es.map((e) => (e.selected ? { ...e, selected: false } : e)));
     setSelection({});
   };
+  const closePanelRef = useRef(closePanel);
+  closePanelRef.current = closePanel;
 
   return (
     <div dir="rtl" className="flex h-dvh flex-col bg-background">
@@ -391,11 +417,11 @@ function Workspace({ initial }: { initial: AtlasStore }) {
         <Button size="sm" variant="ghost" onClick={() => newMap(false)} title="خريطة جديدة" className="gap-1.5"><FilePlus2 className="h-4 w-4" /><span className="hidden lg:inline">خريطة جديدة</span></Button>
 
         <div className="ms-auto flex flex-wrap items-center gap-1">
-          <Button size="sm" onClick={() => setAddOpen(true)} className="gap-1.5"><Plus className="h-4 w-4" /> إضافة عقدة</Button>
+          <Button size="sm" onClick={() => setAddOpen(true)} title="إضافة عقدة (N)" className="gap-1.5"><Plus className="h-4 w-4" /> إضافة عقدة</Button>
 
           <Popover open={searchOpen} onOpenChange={setSearchOpen}>
             <PopoverTrigger asChild>
-              <Button size="icon" variant="ghost" className="h-8 w-8" title="بحث" aria-label="بحث"><Search className="h-4 w-4" /></Button>
+              <Button size="icon" variant="ghost" className="h-8 w-8" title="بحث (Ctrl+K)" aria-label="بحث"><Search className="h-4 w-4" /></Button>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-72 p-2" dir="rtl">
               <Input autoFocus placeholder="ابحث في العناوين والأوصاف…" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -420,6 +446,8 @@ function Workspace({ initial }: { initial: AtlasStore }) {
           <Button size="icon" variant="ghost" className="h-8 w-8" onClick={undo} disabled={!past.current.length} title="تراجع (Ctrl+Z)" aria-label="تراجع"><Undo2 className="h-4 w-4 -scale-x-100" /></Button>
           <Button size="icon" variant="ghost" className="h-8 w-8" onClick={redo} disabled={!future.current.length} title="إعادة (Ctrl+Y)" aria-label="إعادة"><Redo2 className="h-4 w-4 -scale-x-100" /></Button>
           <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => rf.fitView({ padding: 0.25, duration: 300 })} title="ملاءمة العرض" aria-label="ملاءمة العرض"><Maximize className="h-4 w-4" /></Button>
+          <Button size="sm" variant="ghost" className="gap-1.5" onClick={autoArrange} disabled={!nodes.length} title="ترتيب تلقائي"><Wand2 className="h-4 w-4" /><span className="hidden lg:inline">ترتيب تلقائي</span></Button>
+          <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setDark((d) => !d)} title={dark ? "الوضع النهاري" : "الوضع الليلي"} aria-label={dark ? "الوضع النهاري" : "الوضع الليلي"}>{dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</Button>
 
           <DropdownMenu dir="rtl">
             <DropdownMenuTrigger asChild>
@@ -441,6 +469,7 @@ function Workspace({ initial }: { initial: AtlasStore }) {
       <div className="relative flex min-h-0 flex-1">
         <main className="relative min-w-0 flex-1" dir="ltr">
           <ReactFlow<ConceptNode, RelationEdge>
+            colorMode={dark ? "dark" : "light"}
             nodes={nodes}
             edges={edges}
             nodeTypes={nodeTypes}
@@ -462,7 +491,7 @@ function Workspace({ initial }: { initial: AtlasStore }) {
           >
             <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} color="var(--canvas-dot)" />
             <Controls position="bottom-left" showInteractive={false} />
-            <MiniMap position="bottom-right" pannable zoomable className="!hidden md:!block" nodeColor={(n) => (n.data as ConceptData).color} maskColor="oklch(0.95 0.01 250 / 0.7)" />
+            <MiniMap position="bottom-right" pannable zoomable className="!hidden md:!block" nodeColor={(n) => (n.data as ConceptData).color} maskColor={dark ? "oklch(0.2 0.03 260 / 0.7)" : "oklch(0.95 0.01 250 / 0.7)"} />
           </ReactFlow>
 
           {!nodes.length && (
@@ -478,6 +507,18 @@ function Workspace({ initial }: { initial: AtlasStore }) {
                   <Button variant="outline" onClick={() => newMap(true)} className="gap-1.5"><Sparkles className="h-4 w-4" /> افتح مثالًا</Button>
                 </div>
               </div>
+            </div>
+          )}
+          {hintOpen && (
+            <div dir="rtl" role="note" aria-label="تلميح البداية" className="absolute bottom-4 right-4 z-20 w-80 rounded-xl border bg-card p-4 text-sm shadow-lift">
+              <h3 className="mb-2 font-display text-base text-primary">مرحبًا في أطلس المفاهيم</h3>
+              <ul className="space-y-1.5 leading-relaxed text-muted-foreground">
+                <li>• <b className="text-foreground">أضف عقدة</b> من زر «إضافة عقدة» أو بالضغط على N.</li>
+                <li>• <b className="text-foreground">اربط عقدتين</b> بالسحب من النقطة الصغيرة على حافة عقدة إلى أخرى.</li>
+                <li>• <b className="text-foreground">صدّر خريطتك</b> من قائمة «تصدير / استيراد» كملف JSON أو صورة PNG.</li>
+              </ul>
+              <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground"><Keyboard className="h-3.5 w-3.5" /> N إضافة · Ctrl+K بحث · Esc إغلاق</p>
+              <Button size="sm" className="mt-3 w-full" onClick={dismissHint}>فهمت</Button>
             </div>
           )}
         </main>
@@ -513,6 +554,7 @@ function Workspace({ initial }: { initial: AtlasStore }) {
 }
 
 function SaveBadge({ status }: { status: SaveStatus }) {
+  if (status === "idle") return <span role="status" className="flex items-center gap-1 px-2 text-xs text-muted-foreground">لم يُحفظ بعد</span>;
   const map = {
     saved: { icon: <Check className="h-3.5 w-3.5" />, text: "تم الحفظ", cls: "text-muted-foreground" },
     saving: { icon: <Loader2 className="h-3.5 w-3.5 animate-spin" />, text: "جارٍ الحفظ…", cls: "text-highlight" },

@@ -14,7 +14,7 @@ export function duplicatePosition(node: ConceptNode, nodes: ConceptNode[]) {
 
 export function arrangeMap(nodes: ConceptNode[], edges: RelationEdge[]) {
   const graph = new dagre.graphlib.Graph({ multigraph: true });
-  graph.setGraph({ rankdir: "TB", nodesep: 100, ranksep: 150, edgesep: 50, marginx: 60, marginy: 60 });
+  graph.setGraph({ rankdir: "RL", nodesep: 90, ranksep: 180, edgesep: 50, marginx: 60, marginy: 60 });
   graph.setDefaultEdgeLabel(() => ({}));
   nodes.forEach((n) => graph.setNode(n.id, { width: NODE_WIDTH, height: n.measured?.height ?? NODE_HEIGHT }));
   edges.forEach((e) => {

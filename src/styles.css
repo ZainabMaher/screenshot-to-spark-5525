@@ -112,6 +112,10 @@
 }
 
 .dark {
+  --canvas: oklch(0.16 0.04 264);
+  --canvas-dot: oklch(0.32 0.04 260);
+  --edge: oklch(0.7 0.05 258);
+  --highlight: oklch(0.7 0.15 255);
   --background: oklch(0.129 0.042 264.695);
   --foreground: oklch(0.984 0.003 247.858);
   --card: oklch(0.208 0.042 265.755);
