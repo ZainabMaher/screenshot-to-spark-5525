@@ -16,6 +16,20 @@ export const NODE_TYPES = [
 ] as const;
 export type ConceptType = (typeof NODE_TYPES)[number]["value"];
 
+export const TYPE_COLORS: Record<ConceptType, string> = {
+  idea: "#2563eb",
+  concept: "#1e3a8a",
+  question: "#475569",
+  book: "#b45309",
+  person: "#0f766e",
+  project: "#15803d",
+  goal: "#9d174d",
+  quote: "#b45309",
+  problem: "#b91c1c",
+  resource: "#2563eb",
+  custom: "#475569",
+};
+
 export const NODE_COLORS = [
   "#1e3a8a", "#2563eb", "#0f766e", "#15803d", "#b45309", "#b91c1c", "#9d174d", "#475569",
 ];
@@ -48,7 +62,7 @@ export type AtlasMap = {
   createdAt: number;
   updatedAt: number;
 };
-export type AtlasStore = { version: 1; currentId: string; maps: AtlasMap[] };
+export type AtlasStore = { version: 2; currentId: string; maps: AtlasMap[]; trash: AtlasMap[] };
 
 export const STORAGE_KEY = "concept-atlas:v1";
 export const uid = () =>
@@ -70,7 +84,7 @@ export function makeNode(partial: Partial<ConceptData>, position: { x: number; y
     type: "concept",
     position,
     data: {
-      title: "", description: "", type: "idea", customType: "", color: NODE_COLORS[0]!, url: "",
+      title: "", description: "", type: "idea", customType: "", color: TYPE_COLORS.idea, url: "",
       createdAt: now, updatedAt: now, ...partial,
     },
   };
@@ -183,28 +197,62 @@ export function demoMap(): AtlasMap {
   return { ...m, ...arrangeMap(m.nodes, m.edges) };
 }
 
+export function moveMapToTrash(store: AtlasStore, map: AtlasMap): AtlasStore {
+  const remaining = store.maps.filter((m) => m.id !== map.id);
+  const next = remaining[0] ?? blankMap("خريطة جديدة");
+  return {
+    version: 2,
+    currentId: next.id,
+    maps: remaining.length ? remaining : [next],
+    trash: [map, ...store.trash.filter((m) => m.id !== map.id)],
+  };
+}
+
+export function restoreMapFromTrash(store: AtlasStore, id: string): { store: AtlasStore; map: AtlasMap } | null {
+  const found = store.trash.find((m) => m.id === id);
+  if (!found) return null;
+  const map = store.maps.some((m) => m.id === found.id) ? { ...found, id: uid() } : found;
+  return {
+    map,
+    store: {
+      ...store,
+      currentId: map.id,
+      maps: [...store.maps, map],
+      trash: store.trash.filter((m) => m.id !== id),
+    },
+  };
+}
+
+export function purgeMapFromTrash(store: AtlasStore, id: string): AtlasStore {
+  return { ...store, trash: store.trash.filter((m) => m.id !== id) };
+}
+
 export function loadStore(): AtlasStore {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       const maps = (Array.isArray(parsed?.maps) ? parsed.maps : []).map(sanitizeMap).filter(Boolean) as AtlasMap[];
-      if (maps.length) {
-        const currentId = maps.some((m) => m.id === parsed.currentId) ? parsed.currentId : maps[0]!.id;
-        return { version: 1, currentId, maps };
+      const trash = (Array.isArray(parsed?.trash) ? parsed.trash : []).map(sanitizeMap).filter(Boolean) as AtlasMap[];
+      if (maps.length || trash.length) {
+        const activeMaps = maps.length ? maps : [blankMap("خريطة جديدة")];
+        const currentId = activeMaps.some((m) => m.id === parsed.currentId) ? parsed.currentId : activeMaps[0]!.id;
+        return { version: 2, currentId, maps: activeMaps, trash };
       }
     }
   } catch {
     /* corrupted storage: fall through to a fresh store */
   }
   const d = demoMap();
-  return { version: 1, currentId: d.id, maps: [d] };
+  return { version: 2, currentId: d.id, maps: [d], trash: [] };
 }
 
 export function serializeStore(store: AtlasStore) {
+  const cleanMap = (m: AtlasMap) => ({ ...m, nodes: cleanNodes(m.nodes), edges: cleanEdges(m.edges) });
   return JSON.stringify({
-    version: 1,
+    version: 2,
     currentId: store.currentId,
-    maps: store.maps.map((m) => ({ ...m, nodes: cleanNodes(m.nodes), edges: cleanEdges(m.edges) })),
+    maps: store.maps.map(cleanMap),
+    trash: store.trash.map(cleanMap),
   });
 }

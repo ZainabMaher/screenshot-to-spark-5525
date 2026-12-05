@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import {
   Plus, Search, Undo2, Redo2, Download, Upload, Image as ImageIcon, Map as MapIcon, ChevronDown,
   Trash2, Copy, X, Check, Loader2, AlertCircle, FilePlus2, Sparkles, Maximize, Network, Moon, Sun, Wand2, Keyboard,
+  BookOpenCheck, RotateCcw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,9 +28,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
-  NODE_TYPES, NODE_COLORS, EDGE_COLORS, RELATION_PRESETS, STORAGE_KEY,
-  blankMap, cleanEdges, cleanNodes, demoMap, loadStore, makeEdge, makeNode, sanitizeMap, serializeStore,
-  typeLabel, uid, withMarker,
+  NODE_TYPES, NODE_COLORS, EDGE_COLORS, RELATION_PRESETS, STORAGE_KEY, TYPE_COLORS,
+  blankMap, cleanEdges, cleanNodes, demoMap, loadStore, makeEdge, makeNode, moveMapToTrash,
+  purgeMapFromTrash, restoreMapFromTrash, sanitizeMap, serializeStore, typeLabel, uid, withMarker,
   type AtlasMap, type AtlasStore, type ConceptData, type ConceptNode, type ConceptType, type RelationEdge, type RelationData,
 } from "./model";
 import { edgeTypes, nodeTypes, TYPE_ICONS } from "./canvas-parts";
@@ -59,6 +60,7 @@ export default function AtlasApp() {
 function Workspace({ initial }: { initial: AtlasStore }) {
   const rf = useReactFlow<ConceptNode, RelationEdge>();
   const [maps, setMaps] = useState<AtlasMap[]>(initial.maps);
+  const [trash, setTrash] = useState<AtlasMap[]>(initial.trash);
   const [currentId, setCurrentId] = useState(initial.currentId);
   const current = maps.find((m) => m.id === currentId) ?? maps[0]!;
   const [nodes, setNodes, onNodesChange] = useNodesState<ConceptNode>(current.nodes);
@@ -71,6 +73,9 @@ function Workspace({ initial }: { initial: AtlasStore }) {
   const [selection, setSelection] = useState<{ node?: string; edge?: string }>({});
   const [addOpen, setAddOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [trashOpen, setTrashOpen] = useState(false);
+  const [legendOpen, setLegendOpen] = useState(false);
+  const [purgeTarget, setPurgeTarget] = useState<AtlasMap | null>(null);
   const [titleDraft, setTitleDraft] = useState(current.title);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -115,11 +120,12 @@ function Workspace({ initial }: { initial: AtlasStore }) {
   // ---------- Persistence (debounced, only when content changed) ----------
   const buildStore = useCallback(
     (): AtlasStore => ({
-      version: 1,
+      version: 2,
       currentId,
       maps: maps.map((m) => (m.id === currentId ? { ...m, nodes, edges } : m)),
+      trash,
     }),
-    [maps, currentId, nodes, edges],
+    [maps, currentId, nodes, edges, trash],
   );
   const lastSaved = useRef<string>(serializeStore(initial));
   useEffect(() => {
@@ -139,9 +145,30 @@ function Workspace({ initial }: { initial: AtlasStore }) {
     return () => clearTimeout(t);
   }, [buildStore]);
 
+  // Keep list counters, thumbnails and modification dates in sync with the live canvas.
+  useEffect(() => {
+    setMaps((ms) => {
+      let changed = false;
+      const next = ms.map((m) => {
+        if (m.id !== currentId) return m;
+        const unchanged = JSON.stringify(cleanNodes(m.nodes)) === JSON.stringify(cleanNodes(nodes))
+          && JSON.stringify(cleanEdges(m.edges)) === JSON.stringify(cleanEdges(edges));
+        if (unchanged) return m;
+        changed = true;
+        return { ...m, nodes, edges, updatedAt: Date.now() };
+      });
+      return changed ? next : ms;
+    });
+  }, [nodes, edges, currentId]);
+
   // ---------- Map management ----------
   const openMap = (target: AtlasMap, nextMaps: AtlasMap[]) => {
-    const committed = nextMaps.map((m) => (m.id === currentId ? { ...m, nodes, edges, updatedAt: Date.now() } : m));
+    const committed = nextMaps.map((m) => {
+      if (m.id !== currentId) return m;
+      const unchanged = JSON.stringify(cleanNodes(m.nodes)) === JSON.stringify(cleanNodes(nodes))
+        && JSON.stringify(cleanEdges(m.edges)) === JSON.stringify(cleanEdges(edges));
+      return unchanged ? m : { ...m, nodes, edges, updatedAt: Date.now() };
+    });
     setMaps(committed.some((m) => m.id === target.id) ? committed : [...committed, target]);
     setCurrentId(target.id);
     setNodes(target.nodes);
@@ -167,16 +194,30 @@ function Workspace({ initial }: { initial: AtlasStore }) {
     setMaps((ms) => ms.map((m) => (m.id === currentId ? { ...m, title: t, updatedAt: Date.now() } : m)));
   };
   const deleteMap = () => {
-    const rest = maps.filter((m) => m.id !== currentId);
-    const next = rest[0] ?? blankMap("خريطة جديدة");
-    setMaps(rest.length ? rest : [next]);
+    const result = moveMapToTrash(buildStore(), { ...current, nodes, edges });
+    const next = result.maps.find((m) => m.id === result.currentId)!;
+    setMaps(result.maps);
+    setTrash(result.trash);
     setCurrentId(next.id);
     setNodes(next.nodes);
     setEdges(next.edges);
     setTitleDraft(next.title);
     setSelection({});
     resetHistory();
-    toast.success("تم حذف الخريطة");
+    toast.success("نُقلت الخريطة إلى سلة المحذوفات");
+  };
+  const restoreMap = (id: string) => {
+    const result = restoreMapFromTrash(buildStore(), id);
+    if (!result) return;
+    setTrash(result.store.trash);
+    openMap(result.map, result.store.maps);
+    setTrashOpen(false);
+    toast.success("تمت استعادة الخريطة");
+  };
+  const permanentlyDeleteMap = (id: string) => {
+    setTrash(purgeMapFromTrash(buildStore(), id).trash);
+    setPurgeTarget(null);
+    toast.success("تم الحذف النهائي للخريطة");
   };
 
   // ---------- Node / edge ops ----------
@@ -389,19 +430,29 @@ function Workspace({ initial }: { initial: AtlasStore }) {
           <DropdownMenuTrigger asChild>
             <Button variant="outline" size="sm" className="gap-1.5" aria-label="الخرائط"><MapIcon className="h-4 w-4" /> <span className="hidden sm:inline">الخرائط ({maps.length})</span><ChevronDown className="h-3.5 w-3.5" /></Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-64">
+          <DropdownMenuContent align="start" className="w-96 max-w-[calc(100vw-2rem)] p-2">
             <DropdownMenuLabel>خرائطك</DropdownMenuLabel>
-            {maps.map((m) => (
-              <DropdownMenuItem key={m.id} onSelect={() => switchTo(m.id)} className="justify-between">
-                <span className="truncate">{m.title}</span>
-                {m.id === currentId && <Check className="h-4 w-4 text-highlight" />}
-              </DropdownMenuItem>
-            ))}
+            <div className="max-h-[60vh] overflow-y-auto">
+              {maps.map((m) => (
+                <DropdownMenuItem key={m.id} onSelect={() => switchTo(m.id)} className="flex items-center gap-3 p-2">
+                  <MapThumbnail map={m.id === currentId ? { ...m, nodes, edges } : m} />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-2">
+                      <span className="truncate text-sm font-medium">{m.title}</span>
+                      {m.id === currentId && <Check className="h-4 w-4 shrink-0 text-highlight" />}
+                    </span>
+                    <span className="mt-1 block text-xs text-muted-foreground">
+                      {m.id === currentId ? nodes.length : m.nodes.length} عقدة · {m.id === currentId ? edges.length : m.edges.length} علاقة
+                    </span>
+                    <span className="mt-0.5 block text-[11px] text-muted-foreground">آخر تعديل: {formatMapDate(m.updatedAt)}</span>
+                  </span>
+                </DropdownMenuItem>
+              ))}
+            </div>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => newMap(false)}><FilePlus2 className="h-4 w-4" /> خريطة فارغة جديدة</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => newMap(true)}><Sparkles className="h-4 w-4" /> خريطة مثال</DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => setConfirmDelete(true)} className="text-destructive focus:text-destructive"><Trash2 className="h-4 w-4" /> حذف الخريطة الحالية</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setConfirmDelete(true)} className="text-destructive focus:text-destructive"><Trash2 className="h-4 w-4" /> نقل الخريطة الحالية إلى السلة</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
 
@@ -447,6 +498,8 @@ function Workspace({ initial }: { initial: AtlasStore }) {
           <Button size="icon" variant="ghost" className="h-8 w-8" onClick={redo} disabled={!future.current.length} title="إعادة (Ctrl+Y)" aria-label="إعادة"><Redo2 className="h-4 w-4 -scale-x-100" /></Button>
           <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => rf.fitView({ padding: 0.25, duration: 300 })} title="ملاءمة العرض" aria-label="ملاءمة العرض"><Maximize className="h-4 w-4" /></Button>
           <Button size="sm" variant="ghost" className="gap-1.5" onClick={autoArrange} disabled={!nodes.length} title="ترتيب تلقائي"><Wand2 className="h-4 w-4" /><span className="hidden lg:inline">ترتيب تلقائي</span></Button>
+          <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setLegendOpen(true)} title="دليل أنواع العقد" aria-label="دليل أنواع العقد"><BookOpenCheck className="h-4 w-4" /></Button>
+          <Button size="sm" variant="ghost" className="h-8 gap-1 px-2" onClick={() => setTrashOpen(true)} title="سلة المحذوفات" aria-label={`سلة المحذوفات (${trash.length})`}><Trash2 className="h-4 w-4" /><span className="text-xs">{trash.length}</span></Button>
           <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setDark((d) => !d)} title={dark ? "الوضع النهاري" : "الوضع الليلي"} aria-label={dark ? "الوضع النهاري" : "الوضع الليلي"}>{dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</Button>
 
           <DropdownMenu dir="rtl">
@@ -537,18 +590,144 @@ function Workspace({ initial }: { initial: AtlasStore }) {
 
       <AddNodeDialog open={addOpen} onOpenChange={setAddOpen} onCreate={addNode} />
 
+      <Dialog open={legendOpen} onOpenChange={setLegendOpen}>
+        <DialogContent dir="rtl" className="max-h-[85vh] max-w-2xl overflow-y-auto">
+          <DialogHeader className="text-start">
+            <DialogTitle>دليل أنواع العقد</DialogTitle>
+            <DialogDescription>معنى كل نوع ولونه الافتراضي وأيقونته. يمكنك تخصيص لون أي عقدة من لوحة التعديل.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {NODE_TYPES.map((type) => {
+              const Icon = TYPE_ICONS[type.value];
+              return (
+                <div key={type.value} className="rounded-lg border bg-card p-3">
+                  <div className="flex items-center gap-2 font-semibold" style={{ color: TYPE_COLORS[type.value] }}>
+                    <span className="flex h-8 w-8 items-center justify-center rounded-md border" style={{ backgroundColor: `${TYPE_COLORS[type.value]}12`, borderColor: `${TYPE_COLORS[type.value]}55` }}>
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    {type.label}
+                  </div>
+                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{TYPE_GUIDANCE[type.value]}</p>
+                </div>
+              );
+            })}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={trashOpen} onOpenChange={setTrashOpen}>
+        <DialogContent dir="rtl" className="max-h-[85vh] max-w-2xl overflow-y-auto">
+          <DialogHeader className="text-start">
+            <DialogTitle>سلة المحذوفات</DialogTitle>
+            <DialogDescription>الخرائط هنا محفوظة في متصفحك ويمكنك استعادتها أو حذفها نهائيًا.</DialogDescription>
+          </DialogHeader>
+          {!trash.length ? (
+            <div className="rounded-lg border border-dashed py-10 text-center text-sm text-muted-foreground">سلة المحذوفات فارغة</div>
+          ) : (
+            <div className="space-y-2">
+              {trash.map((m) => (
+                <div key={m.id} className="flex flex-wrap items-center gap-3 rounded-lg border p-3">
+                  <MapThumbnail map={m} />
+                  <div className="min-w-0 flex-1">
+                    <h3 className="truncate font-medium">{m.title}</h3>
+                    <p className="mt-1 text-xs text-muted-foreground">{m.nodes.length} عقدة · {m.edges.length} علاقة</p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">آخر تعديل: {formatMapDate(m.updatedAt)}</p>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="outline" className="gap-1.5" onClick={() => restoreMap(m.id)}><RotateCcw className="h-4 w-4" /> استعادة</Button>
+                    <Button size="sm" variant="outline" className="gap-1.5 text-destructive hover:text-destructive" onClick={() => setPurgeTarget(m)}><Trash2 className="h-4 w-4" /> حذف نهائي</Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
       <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <AlertDialogContent dir="rtl">
           <AlertDialogHeader>
-            <AlertDialogTitle>حذف «{current.title}»؟</AlertDialogTitle>
-            <AlertDialogDescription>سيتم حذف الخريطة وكل عقدها وعلاقاتها نهائيًا. لا يمكن التراجع عن ذلك.</AlertDialogDescription>
+            <AlertDialogTitle>نقل «{current.title}» إلى سلة المحذوفات؟</AlertDialogTitle>
+            <AlertDialogDescription>ستنتقل الخريطة بكل عقدها وعلاقاتها إلى السلة، ويمكنك استعادتها لاحقًا.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="gap-2 sm:justify-start">
-            <AlertDialogAction onClick={deleteMap} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">حذف</AlertDialogAction>
+            <AlertDialogAction onClick={deleteMap} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">نقل إلى السلة</AlertDialogAction>
             <AlertDialogCancel>إلغاء</AlertDialogCancel>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <AlertDialog open={!!purgeTarget} onOpenChange={(open) => { if (!open) setPurgeTarget(null); }}>
+        <AlertDialogContent dir="rtl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>حذف «{purgeTarget?.title}» نهائيًا؟</AlertDialogTitle>
+            <AlertDialogDescription>سيُحذف كل محتوى الخريطة نهائيًا من متصفحك. لا يمكن التراجع عن هذا الإجراء.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="gap-2 sm:justify-start">
+            <AlertDialogAction onClick={() => purgeTarget && permanentlyDeleteMap(purgeTarget.id)} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">حذف نهائي</AlertDialogAction>
+            <AlertDialogCancel>إلغاء</AlertDialogCancel>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
+const TYPE_GUIDANCE: Record<ConceptType, string> = {
+  idea: "فكرة أولية قابلة للتطوير؛ استخدمها لتثبيت خاطرة أو فرضية جديدة.",
+  concept: "مفهوم أو مبدأ عام؛ استخدمه لتعريف الأساس الذي ترتبط به أفكار أخرى.",
+  question: "سؤال يحتاج إلى بحث أو جواب؛ استخدمه لتحديد ما تريد استكشافه.",
+  book: "كتاب أو مرجع مقروء؛ استخدمه لربط الأفكار بمصدرها المعرفي.",
+  person: "شخص أو مفكّر؛ استخدمه لنسبة الأفكار والأقوال والمساهمات لصاحبها.",
+  project: "مشروع أو عمل له خطوات؛ استخدمه لجمع المفاهيم والموارد المرتبطة بتنفيذه.",
+  goal: "هدف تريد الوصول إليه؛ استخدمه لتوضيح الاتجاه الذي تخدمه الأفكار.",
+  quote: "اقتباس أو نص مؤثر؛ استخدمه لحفظ عبارة وربطها بمصدرها ومعناها.",
+  problem: "مشكلة أو عائق؛ استخدمه لتحديد التحدي وربطه بأسبابه وحلوله.",
+  resource: "مصدر أو أداة مساعدة؛ استخدمه للإشارة إلى رابط أو مادة تدعم البحث.",
+  custom: "نوع تسمّيه بنفسك؛ استخدمه عندما لا تصف الأنواع الجاهزة فكرتك بدقة.",
+};
+
+const mapDateFormatter = new Intl.DateTimeFormat("ar", {
+  day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit",
+});
+const formatMapDate = (timestamp: number) => mapDateFormatter.format(new Date(timestamp));
+
+function MapThumbnail({ map }: { map: AtlasMap }) {
+  if (!map.nodes.length) {
+    return (
+      <div role="img" aria-label={`معاينة ${map.title}: خريطة فارغة`} className="flex h-16 w-24 shrink-0 items-center justify-center rounded-md border bg-canvas text-muted-foreground">
+        <Network className="h-5 w-5" />
+      </div>
+    );
+  }
+  const xs = map.nodes.map((n) => n.position.x);
+  const ys = map.nodes.map((n) => n.position.y);
+  const minX = Math.min(...xs);
+  const minY = Math.min(...ys);
+  const width = Math.max(240, Math.max(...xs) - minX + 240);
+  const height = Math.max(110, Math.max(...ys) - minY + 110);
+  const scale = Math.min(108 / width, 60 / height);
+  const points = new Map(map.nodes.map((n) => [n.id, {
+    x: 6 + (n.position.x - minX + 120) * scale,
+    y: 6 + (n.position.y - minY + 55) * scale,
+  }]));
+  const rectWidth = Math.max(4, 220 * scale);
+  const rectHeight = Math.max(3, 90 * scale);
+  return (
+    <div className="h-16 w-24 shrink-0 overflow-hidden rounded-md border bg-canvas">
+      <svg role="img" aria-label={`معاينة ${map.title}`} viewBox="0 0 120 72" className="h-full w-full">
+        <title>{map.title}</title>
+        {map.edges.map((edge) => {
+          const source = points.get(edge.source);
+          const target = points.get(edge.target);
+          if (!source || !target) return null;
+          return <line key={edge.id} x1={source.x} y1={source.y} x2={target.x} y2={target.y} stroke={edge.data?.color ?? "var(--edge)"} strokeWidth={0.9} opacity={0.75} />;
+        })}
+        {map.nodes.map((node) => {
+          const point = points.get(node.id)!;
+          return <rect key={node.id} x={point.x - rectWidth / 2} y={point.y - rectHeight / 2} width={rectWidth} height={rectHeight} rx={1.5} fill="var(--card)" stroke={node.data.color} strokeWidth={1.2} />;
+        })}
+      </svg>
     </div>
   );
 }
@@ -583,7 +762,7 @@ function TypeSelect({ value, onChange }: { value: ConceptType; onChange: (t: Con
         return (
           <button key={t.value} type="button" onClick={() => onChange(t.value)}
             className={`flex items-center gap-1.5 rounded-md border px-2 py-1.5 text-xs transition-colors ${value === t.value ? "border-highlight bg-accent text-accent-foreground" : "hover:bg-muted"}`}>
-            <Icon className="h-3.5 w-3.5" />{t.label}
+            <Icon className="h-3.5 w-3.5" style={{ color: TYPE_COLORS[t.value] }} />{t.label}
           </button>
         );
       })}
@@ -592,7 +771,7 @@ function TypeSelect({ value, onChange }: { value: ConceptType; onChange: (t: Con
 }
 
 function AddNodeDialog({ open, onOpenChange, onCreate }: { open: boolean; onOpenChange: (o: boolean) => void; onCreate: (d: Partial<ConceptData>) => void }) {
-  const empty = { title: "", description: "", type: "idea" as ConceptType, customType: "", color: NODE_COLORS[0]!, url: "" };
+  const empty = { title: "", description: "", type: "idea" as ConceptType, customType: "", color: TYPE_COLORS.idea, url: "" };
   const [f, setF] = useState(empty);
   useEffect(() => { if (open) setF(empty); }, [open]);
   const submit = (e: React.FormEvent) => {
@@ -609,7 +788,7 @@ function AddNodeDialog({ open, onOpenChange, onCreate }: { open: boolean; onOpen
             <DialogTitle>عقدة جديدة</DialogTitle>
             <DialogDescription>ستظهر في وسط اللوحة ويمكنك سحبها بحرية.</DialogDescription>
           </DialogHeader>
-          <div className="space-y-1.5"><Label>النوع</Label><TypeSelect value={f.type} onChange={(type) => setF({ ...f, type })} /></div>
+          <div className="space-y-1.5"><Label>النوع</Label><TypeSelect value={f.type} onChange={(type) => setF({ ...f, type, color: TYPE_COLORS[type] })} /></div>
           {f.type === "custom" && <Input placeholder="اسم النوع المخصص" value={f.customType} onChange={(e) => setF({ ...f, customType: e.target.value })} />}
           <div className="space-y-1.5"><Label htmlFor="nt">العنوان</Label><Input id="nt" autoFocus required value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></div>
           <div className="space-y-1.5"><Label htmlFor="nd">الوصف (اختياري)</Label><Textarea id="nd" rows={3} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></div>
