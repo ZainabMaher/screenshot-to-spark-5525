@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import {
   Plus, Search, Undo2, Redo2, Download, Upload, Image as ImageIcon, Map as MapIcon, ChevronDown,
   Trash2, Copy, X, Check, Loader2, AlertCircle, FilePlus2, Sparkles, Maximize, Network, Moon, Sun, Wand2, Keyboard,
-  BookOpenCheck, RotateCcw,
+  BookOpenCheck, RotateCcw, Eye, EyeOff,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -75,6 +75,8 @@ function Workspace({ initial }: { initial: AtlasStore }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false);
   const [legendOpen, setLegendOpen] = useState(false);
+  const [miniMapVisible, setMiniMapVisible] = useState(true);
+  const [miniMapCollapsed, setMiniMapCollapsed] = useState(false);
   const [purgeTarget, setPurgeTarget] = useState<AtlasMap | null>(null);
   const [titleDraft, setTitleDraft] = useState(current.title);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -120,7 +122,7 @@ function Workspace({ initial }: { initial: AtlasStore }) {
   // ---------- Persistence (debounced, only when content changed) ----------
   const buildStore = useCallback(
     (): AtlasStore => ({
-      version: 2,
+      version: 3,
       currentId,
       maps: maps.map((m) => (m.id === currentId ? { ...m, nodes, edges } : m)),
       trash,
@@ -497,6 +499,17 @@ function Workspace({ initial }: { initial: AtlasStore }) {
           <Button size="icon" variant="ghost" className="h-8 w-8" onClick={undo} disabled={!past.current.length} title="تراجع (Ctrl+Z)" aria-label="تراجع"><Undo2 className="h-4 w-4 -scale-x-100" /></Button>
           <Button size="icon" variant="ghost" className="h-8 w-8" onClick={redo} disabled={!future.current.length} title="إعادة (Ctrl+Y)" aria-label="إعادة"><Redo2 className="h-4 w-4 -scale-x-100" /></Button>
           <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => rf.fitView({ padding: 0.25, duration: 300 })} title="ملاءمة العرض" aria-label="ملاءمة العرض"><Maximize className="h-4 w-4" /></Button>
+          <Button
+            size="icon"
+            variant="ghost"
+            className="hidden h-8 w-8 md:inline-flex"
+            onClick={() => setMiniMapVisible((visible) => !visible)}
+            title={miniMapVisible ? "إخفاء الخريطة المصغّرة" : "إظهار الخريطة المصغّرة"}
+            aria-label={miniMapVisible ? "إخفاء الخريطة المصغّرة" : "إظهار الخريطة المصغّرة"}
+            aria-pressed={miniMapVisible}
+          >
+            {miniMapVisible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+          </Button>
           <Button size="sm" variant="ghost" className="gap-1.5" onClick={autoArrange} disabled={!nodes.length} title="ترتيب تلقائي"><Wand2 className="h-4 w-4" /><span className="hidden lg:inline">ترتيب تلقائي</span></Button>
           <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setLegendOpen(true)} title="دليل أنواع العقد" aria-label="دليل أنواع العقد"><BookOpenCheck className="h-4 w-4" /></Button>
           <Button size="sm" variant="ghost" className="h-8 gap-1 px-2" onClick={() => setTrashOpen(true)} title="سلة المحذوفات" aria-label={`سلة المحذوفات (${trash.length})`}><Trash2 className="h-4 w-4" /><span className="text-xs">{trash.length}</span></Button>
@@ -544,8 +557,36 @@ function Workspace({ initial }: { initial: AtlasStore }) {
           >
             <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} color="var(--canvas-dot)" />
             <Controls position="bottom-left" showInteractive={false} />
-            <MiniMap position="bottom-right" pannable zoomable className="!hidden md:!block" nodeColor={(n) => (n.data as ConceptData).color} maskColor={dark ? "oklch(0.2 0.03 260 / 0.7)" : "oklch(0.95 0.01 250 / 0.7)"} />
           </ReactFlow>
+          {miniMapVisible && (
+            <section aria-label="لوحة الخريطة المصغّرة" dir="rtl" className="absolute bottom-4 right-4 z-10 hidden w-56 overflow-hidden rounded-lg border bg-card text-card-foreground shadow-lift md:block">
+              <div className="flex h-8 items-center justify-between border-b px-2.5">
+                <h2 className="text-xs font-medium">الخريطة المصغّرة</h2>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="h-6 w-6"
+                  onClick={() => setMiniMapCollapsed((collapsed) => !collapsed)}
+                  title={miniMapCollapsed ? "توسيع الخريطة المصغّرة" : "طيّ الخريطة المصغّرة"}
+                  aria-label={miniMapCollapsed ? "توسيع الخريطة المصغّرة" : "طيّ الخريطة المصغّرة"}
+                  aria-expanded={!miniMapCollapsed}
+                >
+                  <ChevronDown className={`h-3.5 w-3.5 transition-transform ${miniMapCollapsed ? "rotate-180" : ""}`} />
+                </Button>
+              </div>
+              {!miniMapCollapsed && (
+                <MiniMap
+                  pannable
+                  zoomable
+                  className="atlas-minimap"
+                  nodeColor={(n) => (n.data as ConceptData).color}
+                  nodeStrokeColor="var(--foreground)"
+                  nodeStrokeWidth={1.2}
+                  maskColor="var(--minimap-mask)"
+                />
+              )}
+            </section>
+          )}
 
           {!nodes.length && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6" dir="rtl">
@@ -563,7 +604,7 @@ function Workspace({ initial }: { initial: AtlasStore }) {
             </div>
           )}
           {hintOpen && (
-            <div dir="rtl" role="note" aria-label="تلميح البداية" className="absolute bottom-4 right-4 z-20 w-80 rounded-xl border bg-card p-4 text-sm shadow-lift">
+            <div dir="rtl" role="note" aria-label="تلميح البداية" className={`absolute bottom-4 right-4 z-20 w-80 max-w-[calc(100%-2rem)] rounded-xl border bg-card p-4 text-sm shadow-lift ${miniMapVisible ? "md:right-64" : ""}`}>
               <h3 className="mb-2 font-display text-base text-primary">مرحبًا في أطلس المفاهيم</h3>
               <ul className="space-y-1.5 leading-relaxed text-muted-foreground">
                 <li>• <b className="text-foreground">أضف عقدة</b> من زر «إضافة عقدة» أو بالضغط على N.</li>
@@ -674,16 +715,13 @@ function Workspace({ initial }: { initial: AtlasStore }) {
 }
 
 const TYPE_GUIDANCE: Record<ConceptType, string> = {
-  idea: "فكرة أولية قابلة للتطوير؛ استخدمها لتثبيت خاطرة أو فرضية جديدة.",
   concept: "مفهوم أو مبدأ عام؛ استخدمه لتعريف الأساس الذي ترتبط به أفكار أخرى.",
   question: "سؤال يحتاج إلى بحث أو جواب؛ استخدمه لتحديد ما تريد استكشافه.",
-  book: "كتاب أو مرجع مقروء؛ استخدمه لربط الأفكار بمصدرها المعرفي.",
   person: "شخص أو مفكّر؛ استخدمه لنسبة الأفكار والأقوال والمساهمات لصاحبها.",
   project: "مشروع أو عمل له خطوات؛ استخدمه لجمع المفاهيم والموارد المرتبطة بتنفيذه.",
   goal: "هدف تريد الوصول إليه؛ استخدمه لتوضيح الاتجاه الذي تخدمه الأفكار.",
-  quote: "اقتباس أو نص مؤثر؛ استخدمه لحفظ عبارة وربطها بمصدرها ومعناها.",
   problem: "مشكلة أو عائق؛ استخدمه لتحديد التحدي وربطه بأسبابه وحلوله.",
-  resource: "مصدر أو أداة مساعدة؛ استخدمه للإشارة إلى رابط أو مادة تدعم البحث.",
+  resource: "كتاب أو اقتباس أو مصدر مساعد؛ استخدمه لربط الأفكار بمادتها المعرفية.",
   custom: "نوع تسمّيه بنفسك؛ استخدمه عندما لا تصف الأنواع الجاهزة فكرتك بدقة.",
 };
 
@@ -771,7 +809,7 @@ function TypeSelect({ value, onChange }: { value: ConceptType; onChange: (t: Con
 }
 
 function AddNodeDialog({ open, onOpenChange, onCreate }: { open: boolean; onOpenChange: (o: boolean) => void; onCreate: (d: Partial<ConceptData>) => void }) {
-  const empty = { title: "", description: "", type: "idea" as ConceptType, customType: "", color: TYPE_COLORS.idea, url: "" };
+  const empty = { title: "", description: "", type: "concept" as ConceptType, customType: "", color: TYPE_COLORS.concept, url: "" };
   const [f, setF] = useState(empty);
   useEffect(() => { if (open) setF(empty); }, [open]);
   const submit = (e: React.FormEvent) => {

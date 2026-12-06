@@ -4,14 +4,14 @@ import {
   type EdgeProps, type NodeProps,
 } from "@xyflow/react";
 import {
-  Lightbulb, Shapes, HelpCircle, BookOpen, User, FolderKanban, Target, Quote,
+  Shapes, HelpCircle, User, FolderKanban, Target,
   AlertTriangle, Link2, Sparkles, ExternalLink, type LucideIcon,
 } from "lucide-react";
 import { typeLabel, type ConceptNode, type ConceptType, type RelationEdge } from "./model";
 
 export const TYPE_ICONS: Record<ConceptType, LucideIcon> = {
-  idea: Lightbulb, concept: Shapes, question: HelpCircle, book: BookOpen, person: User,
-  project: FolderKanban, goal: Target, quote: Quote, problem: AlertTriangle, resource: Link2, custom: Sparkles,
+  concept: Shapes, question: HelpCircle, person: User, project: FolderKanban,
+  goal: Target, problem: AlertTriangle, resource: Link2, custom: Sparkles,
 };
 
 const sides = [Position.Top, Position.Right, Position.Bottom, Position.Left];

@@ -2,14 +2,11 @@ import { MarkerType, type Edge, type Node } from "@xyflow/react";
 import { arrangeMap } from "./layout";
 
 export const NODE_TYPES = [
-  { value: "idea", label: "فكرة" },
   { value: "concept", label: "مفهوم" },
   { value: "question", label: "سؤال" },
-  { value: "book", label: "كتاب" },
   { value: "person", label: "شخص" },
   { value: "project", label: "مشروع" },
   { value: "goal", label: "هدف" },
-  { value: "quote", label: "اقتباس" },
   { value: "problem", label: "مشكلة" },
   { value: "resource", label: "مصدر" },
   { value: "custom", label: "مخصص" },
@@ -17,21 +14,29 @@ export const NODE_TYPES = [
 export type ConceptType = (typeof NODE_TYPES)[number]["value"];
 
 export const TYPE_COLORS: Record<ConceptType, string> = {
-  idea: "#2563eb",
   concept: "#1e3a8a",
   question: "#475569",
-  book: "#b45309",
   person: "#0f766e",
   project: "#15803d",
   goal: "#9d174d",
-  quote: "#b45309",
   problem: "#b91c1c",
   resource: "#2563eb",
-  custom: "#475569",
+  custom: "#7c3aed",
+};
+
+const LEGACY_TYPE_MAP: Record<string, ConceptType> = {
+  idea: "concept",
+  book: "resource",
+  quote: "resource",
+};
+const LEGACY_TYPE_COLORS: Record<string, string> = {
+  idea: "#2563eb",
+  book: "#b45309",
+  quote: "#b45309",
 };
 
 export const NODE_COLORS = [
-  "#1e3a8a", "#2563eb", "#0f766e", "#15803d", "#b45309", "#b91c1c", "#9d174d", "#475569",
+  "#1e3a8a", "#2563eb", "#0f766e", "#15803d", "#b45309", "#b91c1c", "#9d174d", "#475569", "#7c3aed",
 ];
 
 export const RELATION_PRESETS = [
@@ -62,7 +67,7 @@ export type AtlasMap = {
   createdAt: number;
   updatedAt: number;
 };
-export type AtlasStore = { version: 2; currentId: string; maps: AtlasMap[]; trash: AtlasMap[] };
+export type AtlasStore = { version: 3; currentId: string; maps: AtlasMap[]; trash: AtlasMap[] };
 
 export const STORAGE_KEY = "concept-atlas:v1";
 export const uid = () =>
@@ -71,7 +76,7 @@ export const uid = () =>
 export const typeLabel = (d: ConceptData) =>
   d.type === "custom" && d.customType.trim()
     ? d.customType.trim()
-    : NODE_TYPES.find((t) => t.value === d.type)?.label ?? "فكرة";
+    : NODE_TYPES.find((t) => t.value === d.type)?.label ?? "مفهوم";
 
 const str = (v: unknown, fb = "") => (typeof v === "string" ? v : fb);
 const num = (v: unknown, fb = 0) => (typeof v === "number" && isFinite(v) ? v : fb);
@@ -84,7 +89,7 @@ export function makeNode(partial: Partial<ConceptData>, position: { x: number; y
     type: "concept",
     position,
     data: {
-      title: "", description: "", type: "idea", customType: "", color: TYPE_COLORS.idea, url: "",
+      title: "", description: "", type: "concept", customType: "", color: TYPE_COLORS.concept, url: "",
       createdAt: now, updatedAt: now, ...partial,
     },
   };
@@ -112,15 +117,22 @@ export function withMarker(e: RelationEdge): RelationEdge {
 function sanitizeNode(raw: unknown): ConceptNode | null {
   if (!isObj(raw) || typeof raw.id !== "string" || !raw.id) return null;
   const d = isObj(raw.data) ? raw.data : {};
-  const t = NODE_TYPES.some((x) => x.value === d.type) ? (d.type as ConceptType) : "idea";
+  const legacyType = typeof d.type === "string" ? LEGACY_TYPE_MAP[d.type] : undefined;
+  const t = NODE_TYPES.some((x) => x.value === d.type) ? (d.type as ConceptType) : legacyType ?? "concept";
   const p = isObj(raw.position) ? raw.position : {};
+  const storedColor = str(d.color);
+  const hasValidColor = /^#[0-9a-f]{6}$/i.test(storedColor);
+  const isLegacyDefaultColor = typeof d.type === "string" && storedColor === LEGACY_TYPE_COLORS[d.type];
+  const color = legacyType && (!hasValidColor || isLegacyDefaultColor)
+    ? TYPE_COLORS[legacyType]
+    : hasValidColor ? storedColor : TYPE_COLORS[t];
   return makeNode(
     {
       title: str(d.title, "بدون عنوان").slice(0, 300),
       description: str(d.description).slice(0, 5000),
       type: t,
       customType: str(d.customType).slice(0, 60),
-      color: /^#[0-9a-f]{6}$/i.test(str(d.color)) ? d.color : NODE_COLORS[0]!,
+      color,
       url: str(d.url).slice(0, 2000),
       createdAt: num(d.createdAt, Date.now()),
       updatedAt: num(d.updatedAt, Date.now()),
@@ -179,7 +191,7 @@ export function demoMap(): AtlasMap {
   const m = blankMap("مثال: الحرية والمسؤولية");
   const freedom = makeNode({ title: "الحرية", type: "concept", color: "#1e3a8a", description: "القدرة على التصرف والاختيار دون إكراه." }, { x: 0, y: 0 });
   const resp = makeNode({ title: "المسؤولية", type: "concept", color: "#0f766e", description: "تحمّل نتائج الأفعال والقرارات." }, { x: 420, y: 40 });
-  const choice = makeNode({ title: "الاختيار", type: "idea", color: "#2563eb", description: "اللحظة التي تتحول فيها الحرية إلى فعل." }, { x: 200, y: -230 });
+  const choice = makeNode({ title: "الاختيار", type: "concept", color: TYPE_COLORS.concept, description: "اللحظة التي تتحول فيها الحرية إلى فعل." }, { x: 200, y: -230 });
   const society = makeNode({ title: "المجتمع", type: "concept", color: "#b45309", description: "الإطار الذي تتقاطع فيه حريات الأفراد." }, { x: 200, y: 280 });
   const values = makeNode({ title: "القيم الشخصية", type: "goal", color: "#9d174d", description: "المبادئ التي توجه اختياراتنا." }, { x: -360, y: 120 });
   const q = makeNode({ title: "هل الحرية المطلقة ممكنة؟", type: "question", color: "#475569" }, { x: -340, y: -200 });
@@ -201,7 +213,7 @@ export function moveMapToTrash(store: AtlasStore, map: AtlasMap): AtlasStore {
   const remaining = store.maps.filter((m) => m.id !== map.id);
   const next = remaining[0] ?? blankMap("خريطة جديدة");
   return {
-    version: 2,
+    version: 3,
     currentId: next.id,
     maps: remaining.length ? remaining : [next],
     trash: [map, ...store.trash.filter((m) => m.id !== map.id)],
@@ -237,20 +249,20 @@ export function loadStore(): AtlasStore {
       if (maps.length || trash.length) {
         const activeMaps = maps.length ? maps : [blankMap("خريطة جديدة")];
         const currentId = activeMaps.some((m) => m.id === parsed.currentId) ? parsed.currentId : activeMaps[0]!.id;
-        return { version: 2, currentId, maps: activeMaps, trash };
+        return { version: 3, currentId, maps: activeMaps, trash };
       }
     }
   } catch {
     /* corrupted storage: fall through to a fresh store */
   }
   const d = demoMap();
-  return { version: 2, currentId: d.id, maps: [d], trash: [] };
+  return { version: 3, currentId: d.id, maps: [d], trash: [] };
 }
 
 export function serializeStore(store: AtlasStore) {
   const cleanMap = (m: AtlasMap) => ({ ...m, nodes: cleanNodes(m.nodes), edges: cleanEdges(m.edges) });
   return JSON.stringify({
-    version: 2,
+    version: 3,
     currentId: store.currentId,
     maps: store.maps.map(cleanMap),
     trash: store.trash.map(cleanMap),
