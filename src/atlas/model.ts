@@ -55,7 +55,7 @@ export type ConceptData = {
   createdAt: number;
   updatedAt: number;
 };
-export type RelationData = { label: string; color: string; route?: { points: { x: number; y: number }[]; label: { x: number; y: number }; source: { x: number; y: number }; target: { x: number; y: number } } };
+export type RelationData = { label: string; color: string; studyOpacity?: number; route?: { points: { x: number; y: number }[]; label: { x: number; y: number }; source: { x: number; y: number }; target: { x: number; y: number } } };
 export type ConceptNode = Node<ConceptData, "concept">;
 export type RelationEdge = Edge<RelationData, "relation">;
 

@@ -182,3 +182,10 @@ html, body { font-family: var(--font-sans); }
   background: var(--canvas);
 }
 .react-flow__panel.atlas-minimap svg { display: block; }
+.react-flow__node { transition: opacity .35s ease, filter .35s ease; }
+.react-flow__node.presentation-node-dimmed { opacity: .12; filter: grayscale(.65); }
+.react-flow__node.presentation-node-context { opacity: .82; }
+.react-flow__node.presentation-node-active { opacity: 1; }
+.react-flow__edge { transition: opacity .35s ease; }
+.react-flow__edge.presentation-edge-dimmed, .presentation-edge-dimmed.react-flow__edge-label { opacity: .06; }
+.react-flow__edge.presentation-edge-active, .presentation-edge-active.react-flow__edge-label { opacity: 1; }

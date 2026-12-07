@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import {
   Plus, Search, Undo2, Redo2, Download, Upload, Image as ImageIcon, Map as MapIcon, ChevronDown,
   Trash2, Copy, X, Check, Loader2, AlertCircle, FilePlus2, Sparkles, Maximize, Network, Moon, Sun, Wand2, Keyboard,
-  BookOpenCheck, RotateCcw, Eye, EyeOff,
+  BookOpenCheck, RotateCcw, Eye, EyeOff, Play, GraduationCap, CalendarCheck2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,6 +36,11 @@ import {
 import { edgeTypes, nodeTypes, TYPE_ICONS } from "./canvas-parts";
 import { arrangeMap, duplicatePosition } from "./layout";
 import { keyboardAction, readTheme, saveTheme, readHintSeen, saveHintSeen, hasSavedStore } from "./preferences";
+import { PresentationMode, QuizDialog, ReviewPanel, StudyStatsDialog } from "./StudyMode";
+import {
+  buildStudyCards, getDueCards, getStudyStats, loadStudyStore, recordReview, saveStudyStore,
+  type StudyCard,
+} from "./study";
 
 type Snapshot = { nodes: ConceptNode[]; edges: RelationEdge[] };
 type SaveStatus = "idle" | "saved" | "saving" | "error";
@@ -77,6 +82,17 @@ function Workspace({ initial }: { initial: AtlasStore }) {
   const [legendOpen, setLegendOpen] = useState(false);
   const [miniMapVisible, setMiniMapVisible] = useState(true);
   const [miniMapCollapsed, setMiniMapCollapsed] = useState(false);
+  const [study, setStudy] = useState(loadStudyStore);
+  const lastStudySaved = useRef(study);
+  const [presentationOpen, setPresentationOpen] = useState(false);
+  const [quizSession, setQuizSession] = useState<{ key: number; cards: StudyCard[] } | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
+  useEffect(() => {
+    if (lastStudySaved.current === study) return;
+    if (saveStudyStore(study)) lastStudySaved.current = study;
+    else toast.error("تعذّر حفظ تقدّم المراجعة في هذا المتصفح");
+  }, [study]);
   const [purgeTarget, setPurgeTarget] = useState<AtlasMap | null>(null);
   const [titleDraft, setTitleDraft] = useState(current.title);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -387,6 +403,7 @@ function Workspace({ initial }: { initial: AtlasStore }) {
     const h = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       const editing = !!el.closest?.("input, textarea, select, [contenteditable=true]");
+      if (presentationOpen || quizSession) return;
       const action = keyboardAction(e, editing);
       if (action === "close") {
         setSearchOpen(false);
@@ -406,7 +423,7 @@ function Workspace({ initial }: { initial: AtlasStore }) {
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
-  }, [undo, redo]);
+  }, [undo, redo, presentationOpen, quizSession]);
 
   const selNode = selection.node ? nodes.find((n) => n.id === selection.node) : undefined;
   const selEdge = selection.edge ? edges.find((e) => e.id === selection.edge) : undefined;
@@ -418,6 +435,18 @@ function Workspace({ initial }: { initial: AtlasStore }) {
   };
   const closePanelRef = useRef(closePanel);
   closePanelRef.current = closePanel;
+
+  // ---------- Study mode: presentation, self-testing and spaced review ----------
+  const studyCards = useMemo(() => buildStudyCards(nodes, edges), [nodes, edges]);
+  const studyStats = getStudyStats(studyCards, study, current.id);
+  const startQuiz = (cards: StudyCard[]) => {
+    if (!cards.length) return;
+    closePanel();
+    setQuizSession({ key: Date.now(), cards });
+  };
+  const answerCard = (nodeId: string, known: boolean) => {
+    setStudy((value) => recordReview(value, current.id, nodeId, known));
+  };
 
   return (
     <div dir="rtl" className="flex h-dvh flex-col bg-background">
@@ -511,6 +540,9 @@ function Workspace({ initial }: { initial: AtlasStore }) {
             {miniMapVisible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
           </Button>
           <Button size="sm" variant="ghost" className="gap-1.5" onClick={autoArrange} disabled={!nodes.length} title="ترتيب تلقائي"><Wand2 className="h-4 w-4" /><span className="hidden lg:inline">ترتيب تلقائي</span></Button>
+          <Button size="sm" variant="ghost" className="h-8 gap-1.5 px-2" onClick={() => { closePanel(); setPresentationOpen(true); }} disabled={!nodes.length} title="عرض تقديمي" aria-label="عرض تقديمي"><Play className="h-4 w-4" /><span className="hidden xl:inline">عرض تقديمي</span></Button>
+          <Button size="sm" variant="ghost" className="h-8 gap-1.5 px-2" onClick={() => startQuiz(studyCards)} disabled={!studyCards.length} title="اختبر نفسك" aria-label="اختبر نفسك"><GraduationCap className="h-4 w-4" /><span className="hidden xl:inline">اختبر نفسك</span></Button>
+          <Button size="sm" variant="ghost" className="h-8 gap-1 px-2" onClick={() => setReviewOpen(true)} title="المراجعة اليوم" aria-label={`المراجعة اليوم (${studyStats.dueToday})`}><CalendarCheck2 className="h-4 w-4" /><span className="text-xs">{studyStats.dueToday}</span></Button>
           <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setLegendOpen(true)} title="دليل أنواع العقد" aria-label="دليل أنواع العقد"><BookOpenCheck className="h-4 w-4" /></Button>
           <Button size="sm" variant="ghost" className="h-8 gap-1 px-2" onClick={() => setTrashOpen(true)} title="سلة المحذوفات" aria-label={`سلة المحذوفات (${trash.length})`}><Trash2 className="h-4 w-4" /><span className="text-xs">{trash.length}</span></Button>
           <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setDark((d) => !d)} title={dark ? "الوضع النهاري" : "الوضع الليلي"} aria-label={dark ? "الوضع النهاري" : "الوضع الليلي"}>{dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</Button>
@@ -630,6 +662,28 @@ function Workspace({ initial }: { initial: AtlasStore }) {
       </div>
 
       <AddNodeDialog open={addOpen} onOpenChange={setAddOpen} onCreate={addNode} />
+
+      {presentationOpen && (
+        <PresentationMode mapTitle={current.title} nodes={nodes} edges={edges} dark={dark} onExit={() => setPresentationOpen(false)} />
+      )}
+      {quizSession && (
+        <QuizDialog key={quizSession.key} mapTitle={current.title} cards={quizSession.cards} onAnswer={answerCard} onClose={() => setQuizSession(null)} />
+      )}
+      <ReviewPanel
+        open={reviewOpen}
+        onOpenChange={setReviewOpen}
+        mapTitle={current.title}
+        cards={studyCards}
+        store={study}
+        mapId={current.id}
+        stats={studyStats}
+        onStart={() => {
+          setReviewOpen(false);
+          startQuiz(getDueCards(studyCards, study, current.id));
+        }}
+        onStats={() => { setReviewOpen(false); setStatsOpen(true); }}
+      />
+      <StudyStatsDialog open={statsOpen} onOpenChange={setStatsOpen} mapTitle={current.title} stats={studyStats} cardCount={studyCards.length} />
 
       <Dialog open={legendOpen} onOpenChange={setLegendOpen}>
         <DialogContent dir="rtl" className="max-h-[85vh] max-w-2xl overflow-y-auto">
