@@ -446,6 +446,15 @@ function Workspace({ initial }: { initial: AtlasStore }) {
   };
   const answerCard = (nodeId: string, known: boolean) => {
     setStudy((value) => recordReview(value, current.id, nodeId, known));
+    // Review history is keyed by map id; an unsaved example map would get a new id on reload.
+    if (!hasSavedStore()) {
+      try {
+        const data = serializeStore(buildStore());
+        localStorage.setItem(STORAGE_KEY, data);
+        lastSaved.current = data;
+        setStatus("saved");
+      } catch { /* the regular autosave reports storage errors */ }
+    }
   };
 
   return (
@@ -540,9 +549,9 @@ function Workspace({ initial }: { initial: AtlasStore }) {
             {miniMapVisible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
           </Button>
           <Button size="sm" variant="ghost" className="gap-1.5" onClick={autoArrange} disabled={!nodes.length} title="ترتيب تلقائي"><Wand2 className="h-4 w-4" /><span className="hidden lg:inline">ترتيب تلقائي</span></Button>
-          <Button size="sm" variant="ghost" className="h-8 gap-1.5 px-2" onClick={() => { closePanel(); setPresentationOpen(true); }} disabled={!nodes.length} title="عرض تقديمي" aria-label="عرض تقديمي"><Play className="h-4 w-4" /><span className="hidden xl:inline">عرض تقديمي</span></Button>
-          <Button size="sm" variant="ghost" className="h-8 gap-1.5 px-2" onClick={() => startQuiz(studyCards)} disabled={!studyCards.length} title="اختبر نفسك" aria-label="اختبر نفسك"><GraduationCap className="h-4 w-4" /><span className="hidden xl:inline">اختبر نفسك</span></Button>
-          <Button size="sm" variant="ghost" className="h-8 gap-1 px-2" onClick={() => setReviewOpen(true)} title="المراجعة اليوم" aria-label={`المراجعة اليوم (${studyStats.dueToday})`}><CalendarCheck2 className="h-4 w-4" /><span className="text-xs">{studyStats.dueToday}</span></Button>
+          <Button size="sm" variant="ghost" className="h-10 min-w-10 gap-1.5 px-2 sm:h-8 sm:min-w-0" onClick={() => { closePanel(); setPresentationOpen(true); }} disabled={!nodes.length} title="عرض تقديمي" aria-label="عرض تقديمي"><Play className="h-4 w-4" /><span className="hidden xl:inline">عرض تقديمي</span></Button>
+          <Button size="sm" variant="ghost" className="h-10 min-w-10 gap-1.5 px-2 sm:h-8 sm:min-w-0" onClick={() => startQuiz(studyCards)} disabled={!studyCards.length} title="اختبر نفسك" aria-label="اختبر نفسك"><GraduationCap className="h-4 w-4" /><span className="hidden xl:inline">اختبر نفسك</span></Button>
+          <Button size="sm" variant="ghost" className="h-10 min-w-10 gap-1 px-2 sm:h-8 sm:min-w-0" onClick={() => setReviewOpen(true)} title="المراجعة اليوم" aria-label={`المراجعة اليوم (${studyStats.dueToday})`}><CalendarCheck2 className="h-4 w-4" /><span className="text-xs">{studyStats.dueToday}</span></Button>
           <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setLegendOpen(true)} title="دليل أنواع العقد" aria-label="دليل أنواع العقد"><BookOpenCheck className="h-4 w-4" /></Button>
           <Button size="sm" variant="ghost" className="h-8 gap-1 px-2" onClick={() => setTrashOpen(true)} title="سلة المحذوفات" aria-label={`سلة المحذوفات (${trash.length})`}><Trash2 className="h-4 w-4" /><span className="text-xs">{trash.length}</span></Button>
           <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setDark((d) => !d)} title={dark ? "الوضع النهاري" : "الوضع الليلي"} aria-label={dark ? "الوضع النهاري" : "الوضع الليلي"}>{dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}</Button>

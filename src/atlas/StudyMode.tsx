@@ -335,6 +335,7 @@ export function StudyStatsDialog({ open, onOpenChange, mapTitle, stats, cardCoun
           <p><span className="text-muted-foreground">إجمالي بطاقات الخريطة: </span><b>{cardCount}</b></p>
           <p><span className="text-muted-foreground">إجمالي محاولات المراجعة: </span><b>{stats.totalReviews}</b></p>
           <p><span className="text-muted-foreground">إجابات «عرفت»: </span><b>{stats.knownReviews}</b></p>
+          <p><span className="text-muted-foreground">نسبة الإتقان: </span><b>{stats.totalReviews ? Math.round((stats.knownReviews / stats.totalReviews) * 100) : 0}٪</b></p>
           <p><span className="text-muted-foreground">بطاقات لم تُراجع بعد: </span><b>{Math.max(0, cardCount - stats.reviewed)}</b></p>
         </div>
         <p className="text-xs leading-relaxed text-muted-foreground">فواصل الإجابة الصحيحة: يوم، ثم 3 أيام، ثم أسبوع، ثم أسبوعان. «لم أعرف» تعيد البطاقة إلى الغد.</p>
