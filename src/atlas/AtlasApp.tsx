@@ -9,7 +9,7 @@ import { toPng } from "html-to-image";
 import { toast } from "sonner";
 import {
   Plus, Search, Undo2, Redo2, Download, Upload, Image as ImageIcon, Map as MapIcon, ChevronDown,
-  Trash2, Copy, X, Check, Loader2, AlertCircle, FilePlus2, Sparkles, Maximize, Network, Moon, Sun, Wand2, Keyboard,
+  Trash2, Copy, X, Check, Loader2, AlertCircle, FilePlus2, LayoutTemplate, Sparkles, Maximize, Network, Moon, Sun, Wand2, Keyboard,
   BookOpenCheck, RotateCcw, Eye, EyeOff, Play, GraduationCap, CalendarCheck2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -35,6 +35,7 @@ import {
 } from "./model";
 import { edgeTypes, nodeTypes, TYPE_ICONS } from "./canvas-parts";
 import { arrangeMap, duplicatePosition } from "./layout";
+import { MAP_TEMPLATES, mapFromTemplate, type MapTemplate } from "./templates";
 import { keyboardAction, readTheme, saveTheme, readHintSeen, saveHintSeen, hasSavedStore } from "./preferences";
 import { PresentationMode, QuizDialog, ReviewPanel, StudyStatsDialog } from "./StudyMode";
 import {
@@ -205,6 +206,13 @@ function Workspace({ initial }: { initial: AtlasStore }) {
     const m = demo ? demoMap() : blankMap(`خريطة ${maps.length + 1}`);
     openMap(m, maps);
     toast.success(demo ? "تم إنشاء خريطة المثال" : "تم إنشاء خريطة جديدة");
+  };
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const templatePreviews = useMemo(() => (templatesOpen ? MAP_TEMPLATES.map((t) => ({ t, map: mapFromTemplate(t) })) : []), [templatesOpen]);
+  const applyTemplate = (t: MapTemplate) => {
+    openMap(mapFromTemplate(t), maps);
+    setTemplatesOpen(false);
+    toast.success(`تم إنشاء «${t.title}»`);
   };
   const renameMap = () => {
     const t = titleDraft.trim() || "خريطة بدون عنوان";
@@ -506,6 +514,7 @@ function Workspace({ initial }: { initial: AtlasStore }) {
         />
 
         <Button size="sm" variant="ghost" onClick={() => newMap(false)} title="خريطة جديدة" className="gap-1.5"><FilePlus2 className="h-4 w-4" /><span className="hidden lg:inline">خريطة جديدة</span></Button>
+        <Button size="sm" variant="ghost" onClick={() => setTemplatesOpen(true)} title="قوالب جاهزة" className="gap-1.5"><LayoutTemplate className="h-4 w-4" /><span className="hidden lg:inline">قوالب جاهزة</span></Button>
 
         <div className="ms-auto flex flex-wrap items-center gap-1">
           <Button size="sm" onClick={() => setAddOpen(true)} title="إضافة عقدة (N)" className="gap-1.5"><Plus className="h-4 w-4" /> إضافة عقدة</Button>
@@ -693,6 +702,34 @@ function Workspace({ initial }: { initial: AtlasStore }) {
         onStats={() => { setReviewOpen(false); setStatsOpen(true); }}
       />
       <StudyStatsDialog open={statsOpen} onOpenChange={setStatsOpen} mapTitle={current.title} stats={studyStats} cardCount={studyCards.length} />
+
+      <Dialog open={templatesOpen} onOpenChange={setTemplatesOpen}>
+        <DialogContent dir="rtl" className="max-h-[90vh] max-w-3xl overflow-y-auto">
+          <DialogHeader className="text-start">
+            <DialogTitle>قوالب جاهزة</DialogTitle>
+            <DialogDescription>اختر قالبًا لإنشاء خريطة جديدة مرتبة يمكنك تعديلها بحرية.</DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {templatePreviews.map(({ t, map }) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => applyTemplate(t)}
+                aria-label={`استخدام قالب ${t.title}`}
+                className="flex min-h-11 flex-col gap-2 rounded-lg border bg-card p-3 text-start transition-colors hover:border-highlight focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <MapThumbnail map={map} />
+                <span className="font-semibold">{t.title}</span>
+                <span className="text-xs leading-relaxed text-muted-foreground">{t.description}</span>
+                <span className="text-xs font-medium text-highlight">{map.nodes.length} عقدة · {map.edges.length} علاقة</span>
+              </button>
+            ))}
+          </div>
+          <DialogFooter className="sm:justify-start">
+            <Button variant="outline" className="min-h-11" onClick={() => setTemplatesOpen(false)}>إغلاق</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={legendOpen} onOpenChange={setLegendOpen}>
         <DialogContent dir="rtl" className="max-h-[85vh] max-w-2xl overflow-y-auto">
